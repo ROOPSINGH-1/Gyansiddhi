@@ -51,13 +51,16 @@ ${JSON.stringify(chartContext).slice(0, 16000)}`;
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }]
     }));
-    const aiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    const conversation = messages.map((m: any) => `${m.role === "assistant" ? "ज्ञानसिद्धि AI" : "उपयोगकर्ता"}: ${m.content}`).join("\n\n");
+    const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents,
-        generationConfig: { temperature: 0.45, maxOutputTokens: 1800 }
+        model: MODEL,
+        input: conversation,
+        system_instruction: systemInstruction,
+        generation_config: { temperature: 0.45, max_output_tokens: 1800 },
+        store: false
       }),
       cache: "no-store"
     });
@@ -67,7 +70,7 @@ ${JSON.stringify(chartContext).slice(0, 16000)}`;
       const status = aiResponse.status === 429 ? 429 : aiResponse.status === 403 ? 503 : 502;
       return NextResponse.json({ error: aiResponse.status === 429 ? "फ्री AI की अस्थायी सीमा पूरी हो गई है। कुछ समय बाद फिर प्रयास करें।" : message }, { status });
     }
-    const answer = aiJson?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("").trim();
+    const answer = (aiJson?.output_text || aiJson?.steps?.filter((step: any) => step?.type === "model_output").flatMap((step: any) => step?.content || []).filter((part: any) => part?.type === "text").map((part: any) => part.text || "").join("\\n") || "").trim();
     if (!answer) return NextResponse.json({ error: "AI से खाली उत्तर मिला। कृपया प्रश्न दोबारा पूछें।" }, { status: 502 });
     return NextResponse.json({ answer, model: MODEL });
   } catch (error: any) {
