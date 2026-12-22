@@ -29,10 +29,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "AI चैट का फ्री Gemini कनेक्शन अभी सेट नहीं हुआ है। Google AI Studio की API key को Vercel में GEMINI_API_KEY नाम से जोड़ना बाकी है।" }, { status: 503 });
     }
 
-    const messages = Array.isArray(body?.messages) ? body.messages.slice(-10) : [];
+    const rawMessages = Array.isArray(body?.messages) ? body.messages.slice(-10) : [];
+    const messages = rawMessages.map((m: any) => ({ role: m?.role, content: typeof m?.content === "string" ? m.content.trim().slice(0, 8000) : "" }));
     const chartContext = body?.chartContext || {};
-    if (!messages.length || messages.some((m: any) => !["user", "assistant"].includes(m?.role) || typeof m?.content !== "string" || m.content.length > 2000)) {
-      return NextResponse.json({ error: "प्रश्न या चैट संदेश सही प्रारूप में नहीं है।" }, { status: 400 });
+    if (!messages.length || messages.some((m: any) => !["user", "assistant"].includes(m.role) || !m.content) || messages[messages.length - 1]?.role !== "user") {
+      return NextResponse.json({ error: "कृपया अपना प्रश्न लिखकर भेजें।" }, { status: 400 });
     }
 
     const systemInstruction = `आप ज्ञानसिद्धि के हिंदी वैदिक ज्योतिष सहायक हैं। केवल दिए गए कुंडली डेटा के आधार पर सावधानीपूर्वक विश्लेषण करें।
