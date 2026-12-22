@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 
-const PLANETS: Record<string,string> = { Sun:"सूर्य",Moon:"चंद्र",Mars:"मंगल",Mercury:"बुध",Jupiter:"गुरु",Venus:"शुक्र",Saturn:"शनि",Rahu:"राहु",Ketu:"केतु" };
+const PLANETS: Record<string,string> = { Sun:"सूर्य",Moon:"चंद्र",Mars:"मंगल",Mercury:"बुध",Jupiter:"गुरु",Venus:"शुक्र",Saturn:"शनि",Rahu:"राहु",Ketu:"केतु",Uranus:"यूरेनस",Neptune:"नेपच्यून",Pluto:"प्लूटो" };
 const SIGNS: Record<string,string> = { Aries:"मेष",Taurus:"वृषभ",Gemini:"मिथुन",Cancer:"कर्क",Leo:"सिंह",Virgo:"कन्या",Libra:"तुला",Scorpio:"वृश्चिक",Sagittarius:"धनु",Capricorn:"मकर",Aquarius:"कुंभ",Pisces:"मीन" };
 const HOUSE_NAMES=["प्रथम","द्वितीय","तृतीय","चतुर्थ","पंचम","षष्ठ","सप्तम","अष्टम","नवम","दशम","एकादश","द्वादश"];
 const HOUSE_TOPICS=["स्वभाव, शरीर, व्यक्तित्व","धन, वाणी, परिवार","पराक्रम, भाई-बहन, संचार","माता, घर, सुख, संपत्ति","शिक्षा, बुद्धि, संतान","ऋण, रोग, प्रतियोगिता","विवाह, साझेदारी","आयु, शोध, परिवर्तन","भाग्य, धर्म, गुरु, यात्रा","कर्म, नौकरी, व्यवसाय, प्रतिष्ठा","लाभ, आय, मित्र, इच्छाएँ","व्यय, विदेश, एकांत, मोक्ष"];
@@ -111,7 +111,7 @@ export default function Home(){
    "प्रश्न का विषय: "+topic.title,
    "1. संबंधित भाव: "+HOUSE_NAMES[index]+" भाव ("+topic.house+"वाँ)। विषय: "+HOUSE_TOPICS[index]+".",
    "2. भाव की राशि: "+(signHindi[signOrder.indexOf(sign)]||SIGNS[sign]||sign||"गणना में उपलब्ध नहीं")+".",
-   "3. भावेश: "+(PLANETS[lord]||"भावेश निर्धारित नहीं")+(lordData?"। "+(PLANETS[lord]||lord)+" "+(lordData.house?lordData.house+"वें भाव में":"की स्थिति")+"; राशि "+(SIGNS[lordData.rashiName]||lordData.rashiName||"उपलब्ध नहीं")+"; नक्षत्र "+(lordData.nakshatra||"उपलब्ध नहीं")+".":"। भावेश की स्थिति उपलब्ध ग्रह-डेटा में नहीं मिली।"),
+   "3. भावेश: "+(PLANETS[lord]||"भावेश निर्धारित नहीं")+(lordData?"। "+(PLANETS[lord]||lord)+" "+(planetHouse(lordData,k)?planetHouse(lordData,k)+"वें भाव में":"की स्थिति")+"; राशि "+(SIGNS[lordData.rashiName]||lordData.rashiName||"उपलब्ध नहीं")+"; नक्षत्र "+(lordData.nakshatra||"उपलब्ध नहीं")+".":"। भावेश की स्थिति उपलब्ध ग्रह-डेटा में नहीं मिली।"),
    "4. भाव में स्थित ग्रह: "+(occupants.join("; ")||"इस भाव में कोई ग्रह सूचीबद्ध नहीं है। खाली भाव का अर्थ यह नहीं कि उसका फल नहीं मिलता; भावेश, दृष्टि और दशा भी देखनी होती है."),
    "5. जन्म-कुंडली के सहायक संकेत: लग्न "+(SIGNS[k.ascendant?.rashiName]||k.ascendant?.rashiName||"अज्ञात")+"; चंद्र राशि "+(SIGNS[moon.rashiName]||moon.rashiName||"अज्ञात")+"; जन्म नक्षत्र "+(moon.nakshatra||"अज्ञात")+".",
    "6. वर्तमान दशा: "+dashaText,
@@ -152,4 +152,4 @@ export default function Home(){
  <Card title="गणना जानकारी"><p>अयनांश: लाहिड़ी · भाव पद्धति: Whole Sign</p><p>जन्म स्थान: {fmt(data.birthDetails?.place)} · निर्देशांक: {fmt(data.birthDetails?.lat)}, {fmt(data.birthDetails?.lon)}</p></Card></>}
  <footer>ज्ञानसिद्धि • वैदिक ज्योतिष</footer></main>;
 }
-function Varga({title,chart}:any){if(!chart)return <Card title={title}><p>यह कुंडली गणना परिणाम में उपलब्ध नहीं है।</p></Card>;const chartHouses=Array.isArray(chart.houses)?chart.houses:(chart.houses&&typeof chart.houses==="object"?Object.values(chart.houses):[]);return <Card title={title}><p>लग्न: {SIGNS[chart.ascendant?.rashiName]||fmt(chart.ascendant?.rashiName)}</p><NorthChart houses={chartHouses} planets={chart.planets||{}} ascendant={chart.ascendant}/><div className="tablewrap"><table><thead><tr><th>ग्रह</th><th>राशि</th><th>भाव</th></tr></thead><tbody>{Object.entries(chart.planets||{}).map(([n,p]:any)=><tr key={n}><td>{PLANETS[n]||n}</td><td>{SIGNS[p.rashiName]||fmt(p.rashiName)}</td><td>{fmt(p.house)}</td></tr>)}</tbody></table></div></Card>}
+function Varga({title,chart}:any){if(!chart)return <Card title={title}><p>यह कुंडली गणना परिणाम में उपलब्ध नहीं है।</p></Card>;const chartHouses=Array.isArray(chart.houses)?chart.houses:(chart.houses&&typeof chart.houses==="object"?Object.values(chart.houses):[]);return <Card title={title}><p>लग्न: {SIGNS[chart.ascendant?.rashiName]||fmt(chart.ascendant?.rashiName)}</p><NorthChart houses={chartHouses} planets={chart.planets||{}} ascendant={chart.ascendant}/><div className="tablewrap"><table><thead><tr><th>ग्रह</th><th>राशि</th><th>भाव</th></tr></thead><tbody>{Object.entries(chart.planets||{}).map(([n,p]:any)=><tr key={n}><td>{PLANETS[n]||n}</td><td>{SIGNS[p.rashiName]||fmt(p.rashiName)}</td><td>{fmt(planetHouse(p,{ascendant:chart.ascendant})||"—")}</td></tr>)}</tbody></table></div></Card>}
