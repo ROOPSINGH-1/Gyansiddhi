@@ -4,7 +4,7 @@ import { FormEvent, useMemo, useState } from "react";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
-export default function AIChat({ kundli, birthDetails, report }: { kundli: any; birthDetails: any; report: string }) {
+export default function AIChat({ kundli, houses, report }: { kundli: any; houses: any[]; report: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -13,23 +13,17 @@ export default function AIChat({ kundli, birthDetails, report }: { kundli: any; 
 
   const chartContext = useMemo(() => {
     const planets = kundli?.planets || {};
-    const houses = Array.from({ length: 12 }, (_, i) => {
-      const asc = kundli?.ascendant?.rashiName || kundli?.ascendant?.sign || "";
-      const occupants = Object.entries(planets).filter(([, p]: any) => Number(p?.house) === i + 1 || p?.bhava === i + 1).map(([n, p]: any) => ({
-        planet: n, sign: p?.rashiName || p?.signName || p?.rashi || "", degree: p?.degree, nakshatra: p?.nakshatra || ""
-      }));
-      return { house: i + 1, occupants };
-    });
+    const houseDetails = (houses || []).map((h: any, i: number) => ({ house: i + 1, sign: h?.rashiName || h?.signName || h?.rashi || "", occupants: h?.planets || [] }));
     return {
       calculation: "Vedic sidereal astrology, Lahiri ayanamsa, Whole Sign houses",
       ascendant: kundli?.ascendant || null,
       planets,
-      houses,
+      houses: houseDetails,
       vimshottariDasha: kundli?.dasha?.mahadashas || [],
       vargas: { d9: kundli?.vargas?.d9 || null, d10: kundli?.vargas?.d10 || null },
       factualReport: report?.slice(0, 10000) || ""
     };
-  }, [kundli, report]);
+  }, [kundli, houses, report]);
 
   async function send(e?: FormEvent, suggested?: string) {
     e?.preventDefault();
