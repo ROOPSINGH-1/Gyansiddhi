@@ -36,11 +36,14 @@ export default function AIChat({ kundli, houses, report }: { kundli: any; houses
     setBusy(true);
     setError("");
     try {
+      const ticketResponse = await fetch("https://yavdglnzzeqstbacweiw.supabase.co/functions/v1/gyansiddhi-access", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ action: "chat_ticket" }) });
+      const ticketResult = await ticketResponse.json();
+      if (!ticketResponse.ok || !ticketResult.ok || !ticketResult.ticket) throw new Error(ticketResult.error || "निजी सत्र सत्यापित नहीं हुआ। दोबारा PIN से प्रवेश करें।");
       const response = await fetch("/api/ai-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ messages: next.slice(-10), chartContext })
+        body: JSON.stringify({ messages: next.slice(-10), chartContext, ticket: ticketResult.ticket })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "AI उत्तर उपलब्ध नहीं है।");
