@@ -3,26 +3,25 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-const DATA_URL = "https://yavdglnzzeqstbacweiw.supabase.co/functions/v1/gyansiddhi-data";
+const ACCESS_URL = "https://yavdglnzzeqstbacweiw.supabase.co/functions/v1/gyansiddhi-access";
 const MODEL = "gemini-3.8-flash";
 
 export async function POST(req: Request) {
   try {
-    const cookie = req.headers.get("cookie") || "";
-    if (!cookie.includes("gs_private_session=")) {
-      return NextResponse.json({ error: "आपका निजी सत्र समाप्त हो गया है। कृपया दोबारा PIN से प्रवेश करें।" }, { status: 401 });
+    const body = await req.json();
+    const ticket = String(body?.ticket || "");
+    if (!ticket || ticket.length > 1200) {
+      return NextResponse.json({ error: "निजी सत्र सत्यापित नहीं हुआ। कृपया दोबारा PIN से प्रवेश करें।" }, { status: 401 });
     }
-
-    // Validate the same private session using the existing Supabase data function.
-    const sessionCheck = await fetch(DATA_URL, {
+    const sessionCheck = await fetch(ACCESS_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie },
-      body: JSON.stringify({ action: "list" }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "verify_chat_ticket", ticket }),
       cache: "no-store"
     });
     const sessionResult = await sessionCheck.json().catch(() => ({}));
     if (!sessionCheck.ok || sessionResult?.ok !== true) {
-      return NextResponse.json({ error: "निजी सत्र सत्यापित नहीं हुआ। कृपया दोबारा PIN से प्रवेश करें।" }, { status: 401 });
+      return NextResponse.json({ error: "निजी सत्र समाप्त हो गया है। कृपया दोबारा PIN से प्रवेश करें।" }, { status: 401 });
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
@@ -30,7 +29,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "AI चैट का फ्री Gemini कनेक्शन अभी सेट नहीं हुआ है। Google AI Studio की API key को Vercel में GEMINI_API_KEY नाम से जोड़ना बाकी है।" }, { status: 503 });
     }
 
-    const body = await req.json();
     const messages = Array.isArray(body?.messages) ? body.messages.slice(-10) : [];
     const chartContext = body?.chartContext || {};
     if (!messages.length || messages.some((m: any) => !["user", "assistant"].includes(m?.role) || typeof m?.content !== "string" || m.content.length > 2000)) {
