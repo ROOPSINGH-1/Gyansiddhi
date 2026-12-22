@@ -18,20 +18,79 @@ export default function Home(){
  const [pin,setPin]=useState(""); const [unlocked,setUnlocked]=useState(false);
  const [name,setName]=useState(""); const [date,setDate]=useState(""); const [time,setTime]=useState("06:00"); const [place,setPlace]=useState("");
  const [data,setData]=useState<any>(null); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
- const [tab,setTab]=useState("overview"); const [question,setQuestion]=useState(""); const [answer,setAnswer]=useState("");
- async function login(){setError("");try{const r=await fetch("https://yavdglnzzeqstbacweiw.supabase.co/functions/v1/gyansiddhi-access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"unlock",pin}),credentials:"include"});const j=await r.json();if(!r.ok||j.ok!==true)throw Error(j.error||"PIN सत्यापित नहीं हुआ");setUnlocked(true);}catch(e:any){setError(e.message||"प्रवेश नहीं हो पाया");}}
+ const [tab,setTab]=useState("overview"); const [question,setQuestion]=useState(""); const [answer,setAnswer]=useState(""); const [savedProfiles,setSavedProfiles]=useState<any[]>([]); const [selectedProfile,setSelectedProfile]=useState(""); const [profileStatus,setProfileStatus]=useState("");
+ async function login(){setError("");try{const r=await fetch("https://yavdglnzzeqstbacweiw.supabase.co/functions/v1/gyansiddhi-access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"unlock",pin}),credentials:"include"});const j=await r.json();if(!r.ok||j.ok!==true)throw Error(j.error||"PIN सत्यापित नहीं हुआ");setUnlocked(true);await loadProfiles();}catch(e:any){setError(e.message||"प्रवेश नहीं हो पाया");}}
+ const DATA_URL="https://yavdglnzzeqstbacweiw.supabase.co/functions/v1/gyansiddhi-data";
+ async function profileCall(payload:any){const r=await fetch(DATA_URL,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify(payload)});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||"प्रोफाइल सेवा उपलब्ध नहीं है");return j;}
+ async function loadProfiles(){try{const j=await profileCall({action:"list"});setSavedProfiles(j.profiles||[]);setProfileStatus("");}catch(e:any){setProfileStatus(e.message||"सेव प्रोफाइल नहीं खुलीं");}}
+ async function saveProfile(){try{let lat=data?.birthDetails?.lat,lon=data?.birthDetails?.lon;if(!Number.isFinite(Number(lat))||!Number.isFinite(Number(lon))){const g=await fetch("/api/geocode?q="+encodeURIComponent(place));const gj=await g.json();if(!g.ok)throw Error(gj.error||"जन्म स्थान नहीं मिला");lat=gj.lat;lon=gj.lon;}const j=await profileCall({action:"save",id:selectedProfile||undefined,full_name:name,birth_date:date,birth_time:time,birth_place:place,latitude:Number(lat),longitude:Number(lon)});setSavedProfiles(prev=>[j.profile,...prev.filter(x=>x.id!==j.profile.id)]);setSelectedProfile(j.profile.id);setProfileStatus("जन्म विवरण सुरक्षित हो गया।");}catch(e:any){setProfileStatus(e.message||"सेव नहीं हो पाया");}}
+ function loadProfile(){const p=savedProfiles.find(x=>x.id===selectedProfile);if(!p)return;setName(p.full_name||"");setDate(String(p.birth_date||"").slice(0,10));setTime(String(p.birth_time||"").slice(0,5));setPlace(p.birth_place||"");setData(null);setProfileStatus("जन्म विवरण फॉर्म में लोड हो गया। अब कुंडली बनाएं।");}
+ async function removeProfile(){if(!selectedProfile)return;try{await profileCall({action:"delete",id:selectedProfile});setSavedProfiles(prev=>prev.filter(x=>x.id!==selectedProfile));setSelectedProfile("");setProfileStatus("प्रोफाइल हटाई गई।");}catch(e:any){setProfileStatus(e.message||"हटाया नहीं जा सका");}}
+
  async function generate(){setBusy(true);setError("");setData(null);try{const g=await fetch("/api/geocode?q="+encodeURIComponent(place));const gj=await g.json();if(!g.ok)throw Error(gj.error||"जन्म स्थान नहीं मिला");const r=await fetch("/api/kundli",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,date,time,place,lat:gj.lat,lon:gj.lon})});const j=await r.json();if(!r.ok||!j.success)throw Error(j.error||"कुंडली गणना नहीं हो सकी");setData(j);setTab("overview");}catch(e:any){setError(e.message||"गणना में समस्या");}finally{setBusy(false);}}
  const k=data?.kundli||{}; const planets=k.planets||{}; const houses=useMemo(()=>{const source=list(k.houses);if(source.length>=12)return source.slice(0,12);const lagna=Number(k.ascendant?.rashi||1);return Array.from({length:12},(_,i)=>({number:i+1,rashi:(lagna-1+i)%12+1,planets:Object.entries(planets).filter(([,p]:any)=>Number(p?.house)===i+1).map(([n])=>n)}));},[k.houses,k.ascendant,planets]);
  const report=data?.report?.formattedMarkdown||data?.report?.markdown||"";
- function ask(){const q=question.trim();if(!q)return;const s=q.toLowerCase();let house=7;if(/नौकरी|करियर|व्यवसाय|बिजनेस|काम|कर्म|career|business|job/.test(s))house=10;else if(/धन|पैसा|आय|कमाई|wealth|money/.test(s))house=2;else if(/विवाह|शादी|जीवनसाथी|प्रेम|love|marriage/.test(s))house=7;else if(/संतान|शिक्षा|पढ़ाई|बच्चे/.test(s))house=5;else if(/स्वास्थ्य|रोग|बीमारी|health/.test(s))house=6;else if(/विदेश|यात्रा|भाग्य|धर्म/.test(s))house=9;
- const h=houses[house-1]||{};const occupied=Object.entries(planets).filter(([,p]:any)=>Number(p?.house)===house).map(([n,p]:any)=>(PLANETS[n]||n)+" ("+(SIGNS[p?.rashiName]||p?.rashiName||"राशि अज्ञात")+")");
- const summary=report?report.slice(0,3600):"विस्तृत फलादेश इस गणना में उपलब्ध नहीं है।";
- setAnswer("आपके प्रश्न का मुख्य ज्योतिषीय क्षेत्र: "+HOUSE_NAMES[house-1]+" भाव ("+house+"वाँ भाव)।\nभाव का विषय: "+HOUSE_TOPICS[house-1]+".\nइस भाव में ग्रह: "+(occupied.join(", ")||"कोई ग्रह सूचीबद्ध नहीं")+".\n\nकुंडली के उपलब्ध फलादेश का संदर्भ:\n"+summary+"\n\nयह पारंपरिक ज्योतिषीय व्याख्या है, निश्चित भविष्यवाणी नहीं। सटीक निष्कर्ष के लिए संबंधित भावेश, दृष्टि, दशा और वर्ग कुंडली को साथ पढ़ना आवश्यक है।");
+ function ask(){
+  const q=question.trim();if(!q)return;
+  const s=q.toLowerCase();
+  const topics=[
+   {keys:/नौकरी|करियर|व्यवसाय|बिजनेस|काम|कर्म|career|business|job|profession/,house:10,title:"करियर, नौकरी और व्यवसाय"},
+   {keys:/धन|पैसा|आय|कमाई|बचत|wealth|money|finance/,house:2,title:"धन, बचत और आर्थिक स्थिति"},
+   {keys:/विवाह|शादी|जीवनसाथी|प्रेम|love|marriage|relationship/,house:7,title:"विवाह और संबंध"},
+   {keys:/संतान|शिक्षा|पढ़ाई|बच्चे|education|child/,house:5,title:"शिक्षा और संतान"},
+   {keys:/स्वास्थ्य|रोग|बीमारी|health|सेहत/,house:6,title:"स्वास्थ्य और चुनौतियाँ"},
+   {keys:/विदेश|यात्रा|भाग्य|धर्म|गुरु|foreign|travel/,house:9,title:"भाग्य, धर्म और यात्रा"},
+   {keys:/घर|मकान|जमीन|संपत्ति|वाहन|property|home/,house:4,title:"घर, संपत्ति और सुख"},
+   {keys:/भाई|बहन|साहस|कम्युनिकेशन|communication/,house:3,title:"पराक्रम और भाई-बहन"},
+   {keys:/लाभ|मुनाफा|नेटवर्क|मित्र|income|gain/,house:11,title:"लाभ और आय"},
+   {keys:/विदेशी|खर्च|मोक्ष|नींद|व्यय|expense/,house:12,title:"व्यय, विदेश और एकांत"},
+   {keys:/स्वभाव|व्यक्तित्व|लग्न|जीवन|personality/,house:1,title:"स्वभाव और जीवन दिशा"},
+   {keys:/गुप्त|अचानक|विरासत|रिसर्च|आयु|transformation/,house:8,title:"परिवर्तन, शोध और विरासत"}
+  ];
+  const topic=topics.find(x=>x.keys.test(s))||{house:1,title:"सामान्य कुंडली विश्लेषण"};
+  const index=topic.house-1,h=houses[index]||{};
+  const signOrder=["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
+  const signHindi=["मेष","वृषभ","मिथुन","कर्क","सिंह","कन्या","तुला","वृश्चिक","धनु","मकर","कुंभ","मीन"];
+  const lords:Record<string,string>={Aries:"Mars",Taurus:"Venus",Gemini:"Mercury",Cancer:"Moon",Leo:"Sun",Virgo:"Mercury",Libra:"Venus",Scorpio:"Mars",Sagittarius:"Jupiter",Capricorn:"Saturn",Aquarius:"Saturn",Pisces:"Jupiter"};
+  const rawSign=h.rashiName||h.signName||(typeof h.rashi==="number"?signOrder[(h.rashi-1+12)%12]:h.rashi);
+  const sign=String(rawSign||"");
+  const lord=lords[sign]||"";
+  const lordData=lord?planets[lord]:null;
+  const occupants=Object.entries(planets).filter(([,p]:any)=>Number(p?.house)===topic.house).map(([n,p]:any)=>(PLANETS[n]||n)+" — "+(SIGNS[p?.rashiName]||p?.rashiName||"राशि विवरण अनुपलब्ध")+(p?.isRetrograde?" (वक्री)":""));
+  const moon=planets.Moon||{};
+  const now=Date.now();
+  const maha=list(k.dasha?.mahadashas).find((d:any)=>new Date(d.startTime).getTime()<=now&&new Date(d.endTime).getTime()>=now);
+  const antar=maha&&list(maha.antars).find((a:any)=>new Date(a.startTime).getTime()<=now&&new Date(a.endTime).getTime()>=now);
+  const dashaText=maha?"वर्तमान महादशा: "+(PLANETS[maha.planet]||maha.planet)+" ("+dateFmt(maha.startTime)+" से "+dateFmt(maha.endTime)+")"+(antar?"। अंतर्दशा: "+(PLANETS[antar.planet]||antar.planet):""):"वर्तमान चल रही दशा की तारीखें उपलब्ध गणना में नहीं मिलीं।";
+  const remedies:Record<number,string>={
+   10:"परंपरागत उपाय: प्रतिदिन कार्य शुरू करने से पहले सूर्य को जल अर्पित करें और रविवार को आदित्य हृदय स्तोत्र या ‘ॐ घृणि सूर्याय नमः’ का जप करें। नौकरी/व्यवसाय में नियमितता और वरिष्ठों के प्रति सम्मान रखें।",
+   2:"परंपरागत उपाय: शुक्रवार को लक्ष्मी-नारायण का स्मरण करें, भोजन/अन्न का यथाशक्ति दान करें और वाणी में संयम रखें। आय-व्यय का लिखित बजट बनाएं।",
+   7:"परंपरागत उपाय: शुक्रवार को स्वच्छता, संबंधों में पारदर्शिता और जीवनसाथी का सम्मान रखें। ‘ॐ शुं शुक्राय नमः’ का श्रद्धापूर्वक जप किया जा सकता है।",
+   5:"परंपरागत उपाय: गुरुवार को गुरुजनों का सम्मान करें, विद्यार्थियों को पुस्तक/शिक्षा सामग्री दान करें और ‘ॐ बृं बृहस्पतये नमः’ का जप करें।",
+   6:"परंपरागत उपाय: जरूरतमंदों की सेवा, स्वच्छ दिनचर्या और नियमित स्वास्थ्य-जाँच को प्राथमिकता दें। मंगलवार को हनुमान चालीसा का पाठ कर सकते हैं।",
+   9:"परंपरागत उपाय: गुरुवार को गुरुजनों का आदर, पीली दाल का दान और अध्ययन/सेवा का संकल्प रखें।",
+   4:"परंपरागत उपाय: माता का सम्मान, घर में शांति और सोमवार को शिव-स्मरण करें।",
+   11:"परंपरागत उपाय: अपनी आय का कुछ भाग सेवा/दान में लगाएं और मित्रता व नेटवर्क में स्पष्टता रखें।",
+   1:"परंपरागत उपाय: सूर्योदय के समय दिनचर्या, सूर्य को जल और नियमित साधना अपनाएं।"
+  };
+  const output=[
+   "प्रश्न का विषय: "+topic.title,
+   "1. संबंधित भाव: "+HOUSE_NAMES[index]+" भाव ("+topic.house+"वाँ)। विषय: "+HOUSE_TOPICS[index]+".",
+   "2. भाव की राशि: "+(signHindi[signOrder.indexOf(sign)]||SIGNS[sign]||sign||"गणना में उपलब्ध नहीं")+".",
+   "3. भावेश: "+(PLANETS[lord]||"भावेश निर्धारित नहीं")+(lordData?"। "+(PLANETS[lord]||lord)+" "+(lordData.house?lordData.house+"वें भाव में":"की स्थिति")+"; राशि "+(SIGNS[lordData.rashiName]||lordData.rashiName||"उपलब्ध नहीं")+"; नक्षत्र "+(lordData.nakshatra||"उपलब्ध नहीं")+".":"। भावेश की स्थिति उपलब्ध ग्रह-डेटा में नहीं मिली।"),
+   "4. भाव में स्थित ग्रह: "+(occupants.join("; ")||"इस भाव में कोई ग्रह सूचीबद्ध नहीं है। खाली भाव का अर्थ यह नहीं कि उसका फल नहीं मिलता; भावेश, दृष्टि और दशा भी देखनी होती है."),
+   "5. जन्म-कुंडली के सहायक संकेत: लग्न "+(SIGNS[k.ascendant?.rashiName]||k.ascendant?.rashiName||"अज्ञात")+"; चंद्र राशि "+(SIGNS[moon.rashiName]||moon.rashiName||"अज्ञात")+"; जन्म नक्षत्र "+(moon.nakshatra||"अज्ञात")+".",
+   "6. वर्तमान दशा: "+dashaText,
+   "7. व्यावहारिक दिशा: इस विषय में निर्णय लेते समय कुंडली को संकेतात्मक पारंपरिक पठन मानें। वास्तविक परिस्थितियों, कौशल, संसाधनों और विशेषज्ञ सलाह को प्राथमिकता दें।"
+  ];
+  if(remedies[topic.house])output.push("8. सरल पारंपरिक उपाय: "+remedies[topic.house]+" महंगे रत्न या बड़े खर्च वाले अनुष्ठान केवल इस उत्तर के आधार पर न करें।");
+  output.push("सीमा: यह बिना बाहरी AI मॉडल के स्थानीय कुंडली-आधारित विश्लेषण है; यह हर योग, ग्रह-दृष्टि, अष्टकवर्ग और सभी वर्ग कुंडलियों का पूर्ण निर्णय नहीं करता। इसे निश्चित भविष्यवाणी न मानें।");
+  setAnswer(output.join("\n\n"));
  }
  if(!unlocked)return <main className="shell"><header className="brand"><div className="om">ॐ</div><h1>ज्ञानसिद्धि</h1><p>वैदिक ज्योतिष • निजी ज्योतिष केंद्र</p></header><Card title="निजी प्रवेश"><p>अपना 6 अंकों का PIN दर्ज करें</p><input type="password" inputMode="numeric" maxLength={6} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="••••••"/><button disabled={pin.length!==6} onClick={login}>प्रवेश करें</button>{error&&<p className="error">{error}</p>}</Card></main>;
  const tabs=[["overview","सारांश"],["chart","जन्म कुंडली"],["planets","ग्रह स्थिति"],["houses","12 भाव"],["dasha","महादशा"],["vargas","D9 / D10"],["predictions","विस्तृत फलादेश"],["qa","प्रश्नोत्तर"]];
  return <main className="shell"><header className="top"><div><div className="smallbrand">ॐ ज्ञानसिद्धि</div><h1>जन्म कुंडली एवं फलादेश</h1><p>लाहिड़ी अयनांश • वैदिक पाराशरी पद्धति</p></div>{data&&<button className="outline" onClick={()=>window.print()}>PDF / प्रिंट</button>}</header>
- <Card title="जन्म विवरण"><div className="formgrid"><label>नाम<input value={name} onChange={e=>setName(e.target.value)} placeholder="नाम"/></label><label>जन्म तारीख<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>जन्म समय<input type="time" value={time} onChange={e=>setTime(e.target.value)}/></label><label>जन्म स्थान<input value={place} onChange={e=>setPlace(e.target.value)} placeholder="शहर, जिला, राज्य"/></label></div><button disabled={busy||!date||!place} onClick={generate}>{busy?"गणना हो रही है…":"कुंडली बनाएं"}</button>{error&&<p className="error">{error}</p>}</Card>
+ <Card title="जन्म विवरण"><div className="savedRow"><label>पहले से सुरक्षित जन्म विवरण<select value={selectedProfile} onChange={e=>setSelectedProfile(e.target.value)}><option value="">नई कुंडली / प्रोफाइल चुनें</option>{savedProfiles.map((p:any)=><option key={p.id} value={p.id}>{p.full_name||"बिना नाम"} · {p.birth_date} · {p.birth_place}</option>)}</select></label><button type="button" className="outline" disabled={!selectedProfile} onClick={loadProfile}>लोड करें</button><button type="button" className="outline" disabled={!selectedProfile} onClick={removeProfile}>हटाएं</button></div><div className="formgrid"><label>नाम<input value={name} onChange={e=>setName(e.target.value)} placeholder="नाम"/></label><label>जन्म तारीख<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>जन्म समय<input type="time" value={time} onChange={e=>setTime(e.target.value)}/></label><label>जन्म स्थान<input value={place} onChange={e=>setPlace(e.target.value)} placeholder="शहर, जिला, राज्य"/></label></div><div className="actionRow"><button disabled={busy||!date||!place} onClick={generate}>{busy?"गणना हो रही है…":"कुंडली बनाएं"}</button><button type="button" className="outline" disabled={!date||!place} onClick={saveProfile}>जन्म विवरण सुरक्षित करें</button></div>{profileStatus&&<p className="muted">{profileStatus}</p>}{error&&<p className="error">{error}</p>}</Card>
  {data&&<><nav className="tabs">{tabs.map(([id,label])=><button key={id} className={tab===id?"active":""} onClick={()=>setTab(id)}>{label}</button>)}</nav>
  {tab==="overview"&&<><Card title="जन्म कुंडली का सार"><div className="stats"><div><small>लग्न</small><b>{SIGNS[k.ascendant?.rashiName||k.ascendant?.sign]||fmt(k.ascendant?.rashiName)}</b><span>{fmt(k.ascendant?.degree)}° {fmt(k.ascendant?.minute)}′</span></div><div><small>चंद्र राशि</small><b>{SIGNS[planets.Moon?.rashiName]||fmt(planets.Moon?.rashiName)}</b><span>{fmt(planets.Moon?.nakshatra)}</span></div><div><small>जन्म नक्षत्र</small><b>{fmt(planets.Moon?.nakshatra)}</b><span>चरण {fmt(planets.Moon?.nakshatraPada)}</span></div></div></Card><Card title="ग्रहों का संक्षिप्त विवरण"><div className="tablewrap"><table><thead><tr><th>ग्रह</th><th>राशि</th><th>भाव</th><th>अंश</th></tr></thead><tbody>{Object.entries(planets).map(([n,p]:any)=><tr key={n}><td>{PLANETS[n]||n}</td><td>{SIGNS[p.rashiName]||fmt(p.rashiName)}</td><td>{fmt(p.house)}</td><td>{fmt(p.degree)}° {fmt(p.minute)}′</td></tr>)}</tbody></table></div></Card></>}
  {tab==="chart"&&<Card title="उत्तर भारतीय जन्म कुंडली (D1)"><NorthChart houses={houses} planets={planets}/><p className="muted">ग्रहों की स्थिति गणना API से प्राप्त भाव क्रम के अनुसार दर्शाई गई है।</p></Card>}
