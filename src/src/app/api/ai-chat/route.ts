@@ -1,0 +1,78 @@
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+const DATA_URL = "https://yavdglnzzeqstbacweiw.supabase.co/functions/v1/gyansiddhi-data";
+const MODEL = "gemini-3.8-flash";
+
+export async function POST(req: Request) {
+  try {
+    const cookie = req.headers.get("cookie") || "";
+    if (!cookie.includes("gs_private_session=")) {
+      return NextResponse.json({ error: "आपका निजी सत्र समाप्त हो गया है। कृपया दोबारा PIN से प्रवेश करें।" }, { status: 401 });
+    }
+
+    // Validate the same private session using the existing Supabase data function.
+    const sessionCheck = await fetch(DATA_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ action: "list" }),
+      cache: "no-store"
+    });
+    const sessionResult = await sessionCheck.json().catch(() => ({}));
+    if (!sessionCheck.ok || sessionResult?.ok !== true) {
+      return NextResponse.json({ error: "निजी सत्र सत्यापित नहीं हुआ। कृपया दोबारा PIN से प्रवेश करें।" }, { status: 401 });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json({ error: "AI चैट का फ्री Gemini कनेक्शन अभी सेट नहीं हुआ है। Google AI Studio की API key को Vercel में GEMINI_API_KEY नाम से जोड़ना बाकी है।" }, { status: 503 });
+    }
+
+    const body = await req.json();
+    const messages = Array.isArray(body?.messages) ? body.messages.slice(-10) : [];
+    const chartContext = body?.chartContext || {};
+    if (!messages.length || messages.some((m: any) => !["user", "assistant"].includes(m?.role) || typeof m?.content !== "string" || m.content.length > 2000)) {
+      return NextResponse.json({ error: "प्रश्न या चैट संदेश सही प्रारूप में नहीं है।" }, { status: 400 });
+    }
+
+    const systemInstruction = `आप ज्ञानसिद्धि के हिंदी वैदिक ज्योतिष सहायक हैं। केवल दिए गए कुंडली डेटा के आधार पर सावधानीपूर्वक विश्लेषण करें।
+नियम:
+1) उत्तर सामान्यतः सरल, शुद्ध और स्पष्ट हिंदी में दें; उपयोगकर्ता अंग्रेज़ी में पूछे तो उसी भाषा में उत्तर दें।
+2) दिए गए डेटा से लग्न, ग्रह राशि/भाव, भावेश, उपलब्ध दशा, D9/D10 और रिपोर्ट का संदर्भ लेकर उत्तर दें। कोई ग्रह, योग, दृष्टि, दशा तिथि या स्थिति गढ़ें नहीं।
+3) जो गणना डेटा उपलब्ध नहीं है, उसे साफ बताएं। विरोधाभास हो तो निश्चित दावा न करें।
+4) उत्तर का ढाँचा: (क) सीधा निष्कर्ष/संक्षेप (ख) कुंडली के संकेत और उनका कारण (ग) समय/दशा तभी जब डेटा में मौजूद हो (घ) व्यावहारिक सलाह (ङ) सरल, कम खर्च वाले पारंपरिक उपाय। मंत्र/दान/व्रत को वैकल्पिक बताएं; महंगे रत्न/अनुष्ठान न थोपें।
+5) नौकरी, विवाह, संतान, धन, स्वास्थ्य आदि पर गारंटी, निश्चित तारीख या भय पैदा करने वाले दावे न करें। स्वास्थ्य/वित्त/कानून में विशेषज्ञ सलाह को प्राथमिक बताएं।
+6) ज्योतिष को पारंपरिक/आस्थागत व्याख्या के रूप में प्रस्तुत करें, वैज्ञानिक रूप से सिद्ध निश्चित भविष्यवाणी के रूप में नहीं।
+7) प्रश्न अस्पष्ट हो तो एक संक्षिप्त स्पष्टीकरण पूछें। जवाब पर्याप्त विस्तार से दें, लेकिन अनावश्यक दोहराव न करें।
+कुंडली संदर्भ (नाम और जन्म पहचान विवरण जानबूझकर हटाए गए):
+${JSON.stringify(chartContext).slice(0, 16000)}`;
+
+    const contents = messages.map((m: any) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }]
+    }));
+    const aiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents,
+        generationConfig: { temperature: 0.45, maxOutputTokens: 1800 }
+      }),
+      cache: "no-store"
+    });
+    const aiJson = await aiResponse.json().catch(() => ({}));
+    if (!aiResponse.ok) {
+      const message = aiJson?.error?.message || "Gemini सेवा ने अनुरोध स्वीकार नहीं किया।";
+      const status = aiResponse.status === 429 ? 429 : aiResponse.status === 403 ? 503 : 502;
+      return NextResponse.json({ error: aiResponse.status === 429 ? "फ्री AI की अस्थायी सीमा पूरी हो गई है। कुछ समय बाद फिर प्रयास करें।" : message }, { status });
+    }
+    const answer = aiJson?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("").trim();
+    if (!answer) return NextResponse.json({ error: "AI से खाली उत्तर मिला। कृपया प्रश्न दोबारा पूछें।" }, { status: 502 });
+    return NextResponse.json({ answer, model: MODEL });
+  } catch (error: any) {
+    return NextResponse.json({ error: error?.message || "AI चैट में समस्या आई।" }, { status: 500 });
+  }
+}
