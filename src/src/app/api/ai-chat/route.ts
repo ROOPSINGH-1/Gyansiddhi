@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 const ACCESS_URL = "https://yavdglnzzeqstbacweiw.supabase.co/functions/v1/gyansiddhi-access";
-const MODEL = "gemini-3.8-flash";
+const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
 export async function POST(req: Request) {
   try {
@@ -52,27 +52,52 @@ ${JSON.stringify(chartContext).slice(0, 16000)}`;
       parts: [{ text: m.content }]
     }));
     const conversation = messages.map((m: any) => `${m.role === "assistant" ? "ज्ञानसिद्धि AI" : "उपयोगकर्ता"}: ${m.content}`).join("\n\n");
-    const aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        model: MODEL,
-        input: conversation,
-        system_instruction: systemInstruction,
-        generation_config: { temperature: 0.45, max_output_tokens: 1800 },
-        store: false
-      }),
-      cache: "no-store"
-    });
-    const aiJson = await aiResponse.json().catch(() => ({}));
-    if (!aiResponse.ok) {
-      const message = aiJson?.error?.message || "Gemini सेवा ने अनुरोध स्वीकार नहीं किया।";
-      const status = aiResponse.status === 429 ? 429 : aiResponse.status === 403 ? 503 : 502;
-      return NextResponse.json({ error: aiResponse.status === 429 ? "फ्री AI की अस्थायी सीमा पूरी हो गई है। कुछ समय बाद फिर प्रयास करें।" : message }, { status });
+    let lastStatus = 502;
+    let lastMessage = "Gemini सेवा ने अनुरोध स्वीकार नहीं किया।";
+    for (const model of MODELS) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 900));
+        let aiResponse: Response;
+        try {
+          aiResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+            body: JSON.stringify({
+              model,
+              input: conversation,
+              system_instruction: systemInstruction,
+              generation_config: { temperature: 0.45, max_output_tokens: 1800 },
+              store: false
+            }),
+            cache: "no-store",
+            signal: AbortSignal.timeout(14000)
+          });
+        } catch (err: any) {
+          lastStatus = 502;
+          lastMessage = err?.name === "TimeoutError" ? "Gemini का उत्तर आने में समय लग रहा है। कृपया दोबारा प्रयास करें।" : (err?.message || "Gemini से कनेक्शन नहीं हो पाया।");
+          break;
+        }
+        const aiJson = await aiResponse.json().catch(() => ({}));
+        if (aiResponse.ok) {
+          const answer = (aiJson?.output_text || aiJson?.steps?.filter((step: any) => step?.type === "model_output").flatMap((step: any) => step?.content || []).filter((part: any) => part?.type === "text").map((part: any) => part.text || "").join("\\n") || "").trim();
+          if (answer) return NextResponse.json({ answer, model });
+          lastStatus = 502;
+          lastMessage = "AI से खाली उत्तर मिला। कृपया प्रश्न दोबारा पूछें।";
+          break;
+        }
+        lastStatus = aiResponse.status;
+        lastMessage = aiJson?.error?.message || "Gemini सेवा ने अनुरोध स्वीकार नहीं किया।";
+        if (aiResponse.status === 429) {
+          return NextResponse.json({ error: "Gemini की फ्री-टियर अनुरोध सीमा फिलहाल पूरी है। सीमा रीसेट होने पर फिर प्रयास करें।" }, { status: 429 });
+        }
+        if (aiResponse.status !== 503 && aiResponse.status !== 500) break;
+      }
     }
-    const answer = (aiJson?.output_text || aiJson?.steps?.filter((step: any) => step?.type === "model_output").flatMap((step: any) => step?.content || []).filter((part: any) => part?.type === "text").map((part: any) => part.text || "").join("\\n") || "").trim();
-    if (!answer) return NextResponse.json({ error: "AI से खाली उत्तर मिला। कृपया प्रश्न दोबारा पूछें।" }, { status: 502 });
-    return NextResponse.json({ answer, model: MODEL });
+    return NextResponse.json({
+      error: lastStatus === 503 || lastStatus === 500
+        ? "Gemini के दोनों उपलब्ध मॉडल अभी व्यस्त हैं। थोड़ी देर बाद फिर प्रयास करें।"
+        : lastMessage
+    }, { status: lastStatus === 429 ? 429 : 502 });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || "AI चैट में समस्या आई।" }, { status: 500 });
   }
