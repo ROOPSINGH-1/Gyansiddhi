@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import AIChat from "./AIChat";
 
 const PLANETS: Record<string,string> = { Sun:"सूर्य",Moon:"चंद्र",Mars:"मंगल",Mercury:"बुध",Jupiter:"गुरु",Venus:"शुक्र",Saturn:"शनि",Rahu:"राहु",Ketu:"केतु",Uranus:"यूरेनस",Neptune:"नेपच्यून",Pluto:"प्लूटो" };
 const SIGNS: Record<string,string> = { Aries:"मेष",Taurus:"वृषभ",Gemini:"मिथुन",Cancer:"कर्क",Leo:"सिंह",Virgo:"कन्या",Libra:"तुला",Scorpio:"वृश्चिक",Sagittarius:"धनु",Capricorn:"मकर",Aquarius:"कुंभ",Pisces:"मीन" };
@@ -123,7 +124,7 @@ export default function Home(){
   setAnswer(output.join("\n\n"));
  }
  if(!unlocked)return <main className="shell"><header className="brand"><div className="om">ॐ</div><h1>ज्ञानसिद्धि</h1><p>वैदिक ज्योतिष • निजी ज्योतिष केंद्र</p></header><Card title="निजी प्रवेश"><p>अपना 6 अंकों का PIN दर्ज करें</p><input type="password" inputMode="numeric" maxLength={6} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="••••••"/><button disabled={pin.length!==6} onClick={login}>प्रवेश करें</button>{error&&<p className="error">{error}</p>}</Card></main>;
- const tabs=[["overview","सारांश"],["chart","जन्म कुंडली"],["planets","ग्रह स्थिति"],["houses","12 भाव"],["dasha","महादशा"],["vargas","D9 / D10"],["predictions","विस्तृत फलादेश"],["qa","प्रश्नोत्तर"]];
+ const tabs=[["overview","सारांश"],["chart","जन्म कुंडली"],["planets","ग्रह स्थिति"],["houses","12 भाव"],["dasha","महादशा"],["vargas","D9 / D10"],["predictions","विस्तृत फलादेश"],["qa","AI ज्योतिष चैट"]];
  return <main className="shell"><header className="top"><div><div className="smallbrand">ॐ ज्ञानसिद्धि</div><h1>जन्म कुंडली एवं फलादेश</h1><p>लाहिड़ी अयनांश • वैदिक पाराशरी पद्धति</p></div>{data&&<button className="outline" onClick={printFullReport}>पूरी रिपोर्ट PDF / प्रिंट</button>}</header>
  {printAll&&data&&<section className="printOnly">
  <h1>ॐ ज्ञानसिद्धि — सम्पूर्ण जन्म कुंडली रिपोर्ट</h1>
@@ -149,7 +150,7 @@ export default function Home(){
  {tab==="dasha"&&<Card title="विंशोत्तरी महादशा एवं अंतर्दशा">{list(k.dasha?.mahadashas).length?list(k.dasha.mahadashas).map((d:any,i:number)=><article className="dasha" key={i}><div><b>{PLANETS[d.planet]||fmt(d.planet)} महादशा</b><span>{dateFmt(d.startTime)} — {dateFmt(d.endTime)}</span></div>{list(d.antars).length>0&&<details><summary>अंतर्दशा देखें ({d.antars.length})</summary><ul>{d.antars.map((a:any,j:number)=><li key={j}>{PLANETS[a.planet]||fmt(a.planet)}: {dateFmt(a.startTime)} — {dateFmt(a.endTime)}{list(a.pratyantars).length>0&&<ul>{a.pratyantars.map((p:any,z:number)=><li key={z}>{PLANETS[p.planet]||fmt(p.planet)}: {dateFmt(p.startTime)} — {dateFmt(p.endTime)}</li>)}</ul>}</li>)}</ul></details>}</article>):<p>दशा विवरण गणना परिणाम में उपलब्ध नहीं है।</p>}</Card>}
  {tab==="vargas"&&<><Varga title="नवांश कुंडली (D9)" chart={k.vargas?.d9}/><Varga title="दशमांश कुंडली (D10)" chart={k.vargas?.d10}/><Varga title="चंद्र कुंडली" chart={k.chandraKundli}/><Varga title="सूर्य कुंडली" chart={k.suryaKundli}/></>}
  {tab==="predictions"&&<Card title="विस्तृत वैदिक फलादेश एवं उपाय">{data.reportError&&<p className="error">{data.reportError}</p>}{report?<pre className="report">{report}</pre>:<p>इस जन्म विवरण के लिए विस्तृत रिपोर्ट उपलब्ध नहीं हो पाई। कृपया गणना दोबारा करें।</p>}<p className="muted">ज्योतिषीय निष्कर्ष पारंपरिक मान्यताओं पर आधारित हैं, निश्चित परिणाम या वैज्ञानिक रूप से प्रमाणित भविष्यवाणी नहीं।</p></Card>}
- {tab==="qa"&&<Card title="कुंडली आधारित प्रश्नोत्तर"><p>अपना प्रश्न लिखें। उत्तर उपलब्ध जन्म कुंडली, भाव स्थिति और रिपोर्ट के संदर्भ से तैयार होगा।</p><textarea value={question} onChange={e=>setQuestion(e.target.value)} rows={3} placeholder="जैसे: मेरे करियर और व्यवसाय के लिए कौन-सा समय अनुकूल है?"/><button onClick={ask} disabled={!question.trim()}>उत्तर देखें</button>{answer&&<pre className="answer">{answer}</pre>}</Card>}
+ {tab==="qa"&&<AIChat kundli={k} birthDetails={data.birthDetails} report={report}/>}
  <Card title="गणना जानकारी"><p>अयनांश: लाहिड़ी · भाव पद्धति: Whole Sign</p><p>जन्म स्थान: {fmt(data.birthDetails?.place)} · निर्देशांक: {fmt(data.birthDetails?.lat)}, {fmt(data.birthDetails?.lon)}</p></Card></>}
  <footer>ज्ञानसिद्धि • वैदिक ज्योतिष</footer></main>;
 }
