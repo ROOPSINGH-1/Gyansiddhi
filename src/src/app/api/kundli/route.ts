@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     const observer = new Observer(lat, lon, 0);
     const kundli = getKundli(dt, observer, {
       ayanamsa: "lahiri", houseSystem: "whole_sign",
-      includeChalit: true, includeReferenceCharts: true,
+      includeChalit: true, includeReferenceCharts: true, includeKp: true,
       includeSpecialLagnas: true, includeArudhas: true
     } as any);
     let report: any = null, reportError: string | null = null;
