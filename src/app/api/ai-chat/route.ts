@@ -36,20 +36,52 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "कृपया अपना प्रश्न लिखकर भेजें।" }, { status: 400 });
     }
 
+    const today = new Date();
+    const isoToday = today.toISOString().slice(0, 10);
+    const signNames: Record<string,string> = { Aries:"मेष",Taurus:"वृषभ",Gemini:"मिथुन",Cancer:"कर्क",Leo:"सिंह",Virgo:"कन्या",Libra:"तुला",Scorpio:"वृश्चिक",Sagittarius:"धनु",Capricorn:"मकर",Aquarius:"कुंभ",Pisces:"मीन" };
+    const signOrder = Object.keys(signNames);
+    const normalizeSign = (v: any) => {
+      if (typeof v === "number" && v >= 1 && v <= 12) return signOrder[v - 1];
+      const s = String(v ?? "").trim();
+      return signOrder.find(x => x.toLowerCase() === s.toLowerCase()) || Object.keys(signNames).find(x => signNames[x] === s) || "";
+    };
+    const ascRaw = chartContext?.ascendant?.rashiName ?? chartContext?.ascendant?.sign ?? chartContext?.ascendant?.rashi;
+    const ascSign = normalizeSign(ascRaw);
+    const planets = chartContext?.planets && typeof chartContext.planets === "object" ? chartContext.planets : {};
+    const planetFacts = Object.entries(planets).map(([name, p]: [string, any]) => {
+      const sign = normalizeSign(p?.rashiName ?? p?.signName ?? p?.rashi);
+      const house = ascSign && sign ? (signOrder.indexOf(sign) - signOrder.indexOf(ascSign) + 12) % 12 + 1 : null;
+      return { name, sign: sign ? signNames[sign] : "अज्ञात", house, dignity: p?.dignity ?? p?.status ?? null, combust: p?.isCombust === true || p?.combust === true };
+    });
+    const dasha = Array.isArray(chartContext?.vimshottariDasha) ? chartContext.vimshottariDasha : [];
+    const currentDasha = dasha.find((d: any) => {
+      const start = new Date(d?.startTime ?? d?.start ?? "").getTime();
+      const end = new Date(d?.endTime ?? d?.end ?? "").getTime();
+      return Number.isFinite(start) && Number.isFinite(end) && start <= today.getTime() && today.getTime() <= end;
+    }) || null;
+    const verifiedChartFacts = {
+      dateChecked: isoToday,
+      ascendant: ascSign ? signNames[ascSign] : "उपलब्ध नहीं",
+      wholeSignSeventhHouse: ascSign ? signNames[signOrder[(signOrder.indexOf(ascSign) + 6) % 12]] : "उपलब्ध नहीं",
+      planets: planetFacts,
+      currentMahadasha: currentDasha ? { planet: currentDasha.planet, start: currentDasha.startTime ?? currentDasha.start, end: currentDasha.endTime ?? currentDasha.end } : null,
+      dashaCoverageEnd: dasha.length ? (dasha[dasha.length - 1]?.endTime ?? dasha[dasha.length - 1]?.end ?? null) : null
+    };
+    const verifiedChartFactsBlock = JSON.stringify(verifiedChartFacts);
     const systemInstruction = `आप ज्ञानसिद्धि के हिंदी वैदिक ज्योतिष सहायक हैं। केवल दिए गए कुंडली डेटा के आधार पर सावधानीपूर्वक विश्लेषण करें।
 नियम:
 1) उत्तर सामान्यतः सरल, शुद्ध और स्पष्ट हिंदी में दें; उपयोगकर्ता अंग्रेज़ी में पूछे तो उसी भाषा में उत्तर दें।
 2) कुंडली संदर्भ JSON ही एकमात्र तथ्य-स्रोत है। लग्न केवल ascendant में मौजूद वास्तविक मान से लें; ग्रह की राशि/अंश केवल planets में मौजूद मान से लें; भाव केवल houses/planet data में स्पष्ट रूप से उपलब्ध मान से लें। किसी पुराने उत्तर، सामान्य ज्ञान या अनुमान से मान न भरें।
 3) उत्तर देने से पहले चुपचाप डेटा जाँचें: (i) ascendant और house signs परस्पर संगत हैं या नहीं, (ii) ग्रहों की राशि/भाव दो जगह अलग तो नहीं, (iii) dasha सूची में वर्तमान तारीख शामिल है या नहीं। यदि JSON में विरोधाभास/अपूर्णता है तो साफ कहें कि गणना डेटा में विसंगति है और उस हिस्से पर भविष्यवाणी न करें।
 4) हर ग्रह की राशि और भाव को अलग-अलग जाँचें। Whole Sign पद्धति में भाव लग्न राशि से क्रमशः निकलता है; यदि दिए गए houses और ग्रह-राशि से भाव मेल नहीं खाते तो विरोधाभास बताएं, अनुमान लगाकर कोई पक्ष न चुनें। उदाहरण: यदि वास्तविक लग्न मिथुन है तो धनु सप्तम भाव और कन्या चतुर्थ भाव होते हैं; यह उदाहरण तभी जातक पर लागू करें जब JSON में मिथुन लग्न हो।
-5) दशा के लिए आज की तारीख (23 दिसंबर 2026) से dasha start/end जाँचें। केवल वही महादशा/अंतर्दशा वर्तमान बताएं जिसकी start और end तारीख आज को घेरे। यदि सूची 2014 पर समाप्त हो या आज को कवर न करे तो वर्तमान दशा का नाम/समय बिल्कुल न गढ़ें। साथ में बताएं कि कुंडली गणना API में दशा-सीमा बढ़ाने की आवश्यकता है।
+5) दशा के लिए आज की तारीख (${isoToday}) से dasha start/end जाँचें। केवल वही महादशा/अंतर्दशा वर्तमान बताएं जिसकी start और end तारीख आज को घेरे। यदि सूची 2014 पर समाप्त हो या आज को कवर न करे तो वर्तमान दशा का नाम/समय बिल्कुल न गढ़ें। साथ में बताएं कि कुंडली गणना API में दशा-सीमा बढ़ाने की आवश्यकता है।
 6) विवाह प्रश्न में D1 का सप्तम भाव, सप्तमेश, शुक्र, गुरु, D9 और वर्तमान/आगामी विंशोत्तरी दशा देखें। शुक्र के अस्त/combust होने का दावा केवल तभी करें जब JSON में isCombust/combust जैसा स्पष्ट field true हो; केवल सूर्य से दूरी या अनुमान से नहीं। उच्च/नीच/स्वराशि का दावा तभी करें जब JSON में dignity/status स्पष्ट हो या गणना से निस्संदेह सिद्ध हो। D9 या सप्तमेश डेटा अनुपलब्ध हो तो स्पष्ट लिखें।
 7) उत्तर का ढाँचा: (क) सीधा निष्कर्ष/संक्षेप (ख) डेटा में दिख रहे संकेत और उनका कारण (ग) समय/दशा केवल तभी जब तारीख सहित पर्याप्त डेटा हो (घ) व्यावहारिक सलाह (ङ) सरल, कम खर्च वाले पारंपरिक उपाय। मंत्र/दान/व्रत वैकल्पिक बताएं; महंगे रत्न/अनुष्ठान न थोपें।
 8) नौकरी, विवाह, संतान, धन, स्वास्थ्य आदि पर गारंटी, निश्चित तारीख या भय पैदा करने वाले दावे न करें। स्वास्थ्य/वित्त/कानून में विशेषज्ञ सलाह को प्राथमिक बताएं।
 9) ज्योतिष को पारंपरिक/आस्थागत व्याख्या के रूप में प्रस्तुत करें, वैज्ञानिक रूप से सिद्ध निश्चित भविष्यवाणी के रूप में नहीं।
 10) प्रश्न अस्पष्ट हो तो एक संक्षिप्त स्पष्टीकरण पूछें। पर्याप्त विस्तार दें, लेकिन तथ्य न गढ़ें।
 कुंडली संदर्भ (नाम और जन्म पहचान विवरण जानबूझकर हटाए गए):
-${JSON.stringify(chartContext).slice(0, 16000)}`;
+${JSON.stringify(chartContext).slice(0, 12000)}\n\nसर्वर द्वारा निकाले गए सत्यापित तथ्य (राशि से Whole Sign भाव की गणना):\n${verifiedChartFactsBlock}`;
 
     const contents = messages.map((m: any) => ({
       role: m.role === "assistant" ? "model" : "user",
