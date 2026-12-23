@@ -68,6 +68,7 @@ export async function POST(req: Request) {
       dashaCoverageEnd: dasha.length ? (dasha[dasha.length - 1]?.endTime ?? dasha[dasha.length - 1]?.end ?? null) : null
     };
     const verifiedChartFactsBlock = JSON.stringify(verifiedChartFacts);
+    const verifiedFactsPriority = "अत्यंत महत्वपूर्ण: सर्वर द्वारा निकाले गए सत्यापित तथ्य ही अंतिम प्रामाणिक तथ्य हैं। यदि raw कुंडली JSON, factualReport या पहले की बातचीत उनसे टकराए तो सर्वर तथ्य मानें। जिन गुणों का स्पष्ट प्रमाण नहीं है उन्हें सत्य न बताएं।";
     const systemInstruction = `आप ज्ञानसिद्धि के हिंदी वैदिक ज्योतिष सहायक हैं। केवल दिए गए कुंडली डेटा के आधार पर सावधानीपूर्वक विश्लेषण करें।
 नियम:
 1) उत्तर सामान्यतः सरल, शुद्ध और स्पष्ट हिंदी में दें; उपयोगकर्ता अंग्रेज़ी में पूछे तो उसी भाषा में उत्तर दें।
@@ -116,7 +117,25 @@ ${JSON.stringify(chartContext).slice(0, 12000)}\n\nसर्वर द्वा�
         const aiJson = await aiResponse.json().catch(() => ({}));
         if (aiResponse.ok) {
           const answer = (aiJson?.output_text || aiJson?.steps?.filter((step: any) => step?.type === "model_output").flatMap((step: any) => step?.content || []).filter((part: any) => part?.type === "text").map((part: any) => part.text || "").join("\\n") || "").trim();
-          if (answer) return NextResponse.json({ answer, model });
+          if (answer) {
+            const venus = planetFacts.find((p: any) => /venus|शुक्र/i.test(p.name));
+            const jupiter = planetFacts.find((p: any) => /jupiter|गुरु|बृहस्पति/i.test(p.name));
+            const unsupported = new Set<string>();
+            if (!venus?.combust) unsupported.add("combust");
+            if (!venus?.dignity) unsupported.add("venus-dignity");
+            if (!jupiter?.dignity) unsupported.add("jupiter-dignity");
+            if (!currentDasha) unsupported.add("current-dasha");
+            let safeAnswer = answer.split(/(?<=[।!?])\\s+/).filter((sentence: string) => {
+              if (unsupported.has("combust") && /शुक्र.{0,80}(अस्त|combust)|(अस्त|combust).{0,80}शुक्र/i.test(sentence)) return false;
+              if (unsupported.has("venus-dignity") && /शुक्र.{0,80}(उच्च|नीच|स्वराशि|debilitated|exalted)|(उच्च|नीच|स्वराशि|debilitated|exalted).{0,80}शुक्र/i.test(sentence)) return false;
+              if (unsupported.has("jupiter-dignity") && /(गुरु|बृहस्पति|jupiter).{0,100}(उच्च|नीच|स्वराशि|exalted|debilitated)|(उच्च|नीच|स्वराशि|exalted|debilitated).{0,100}(गुरु|बृहस्पति|jupiter)/i.test(sentence)) return false;
+              if (unsupported.has("current-dasha") && /(वर्तमान|इस समय|अभी).{0,40}(महादशा|अंतर्दशा)|(महादशा|अंतर्दशा).{0,40}(चल रही|वर्तमान)/i.test(sentence)) return false;
+              return true;
+            }).join(" ").trim();
+            if (unsupported.has("combust") || unsupported.has("venus-dignity") || unsupported.has("jupiter-dignity")) safeAnswer += "\\n\\n**गणना संबंधी सावधानी:** शुक्र/गुरु की अस्त या राशि-बल स्थिति का स्पष्ट सत्यापित फ़ील्ड उपलब्ध नहीं है, इसलिए उस पर निष्कर्ष नहीं दिया गया है।";
+            if (unsupported.has("current-dasha")) safeAnswer += "\\n\\n**दशा संबंधी सावधानी:** उपलब्ध दशा डेटा आज की तारीख को कवर नहीं करता; इसलिए वर्तमान महादशा बताना संभव नहीं है।";
+            return NextResponse.json({ answer: safeAnswer || "उपलब्ध कुंडली डेटा में आवश्यक सत्यापित जानकारी अधूरी है। कृपया पहले कुंडली गणना अपडेट करें।", model });
+          }
           lastStatus = 502;
           lastMessage = "AI से खाली उत्तर मिला। कृपया प्रश्न दोबारा पूछें।";
           break;
