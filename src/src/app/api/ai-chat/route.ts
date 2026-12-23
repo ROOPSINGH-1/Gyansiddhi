@@ -132,13 +132,33 @@ ${JSON.stringify(chartContext).slice(0, 16000)}\n\nसर्वर द्वा�
           const answer = (aiJson?.output_text || aiJson?.steps?.filter((step: any) => step?.type === "model_output").flatMap((step: any) => step?.content || []).filter((part: any) => part?.type === "text").map((part: any) => part.text || "").join("\\n") || "").trim();
           if (answer) {
             let finalAnswer = answer
-              .replace(/(^|\\n)\\s*###\\s*\\(3\\)/g, "$1### (ख)")
-              .replace(/(^|\\n)\\s*\\*\\*\\(3\\)/g, "$1**(ख)")
-              .replace(/(^|\\n)\\s*\\(3\\)\\s*(?=डेटा|कुंडली|सप्तम)/g, "$1(ख) ");
-            const unsupportedCombust = !planetFacts.some(p => p.isCombust === true);
-            const unsupportedDignity = !planetFacts.some(p => p.dignity != null && String(p.dignity).trim() !== "");
-            if (unsupportedCombust) finalAnswer = finalAnswer.split("\\n").filter(line => !/अस्त|combust|combustion/i.test(line)).join("\\n");
-            if (unsupportedDignity) finalAnswer = finalAnswer.split("\\n").filter(line => !/उच्च|नीच|exalted|debilitated/i.test(line)).join("\\n");
+              .replace(/(^|\n)(\s*###\s*)\(3\)/g, "$1$2(ख)")
+              .replace(/(^|\n)(\s*\*\*)\(3\)/g, "$1$2(ख)")
+              .replace(/(^|\n)(\s*)\(3\)(?=\s*(?:डेटा|कुंडली|सप्तम))/g, "$1$2(ख)");
+            // Validate dignity/combustion claims per named planet, not globally.
+            const planetAliases: Record<string, string[]> = {
+              Sun: ["sun", "सूर्य"], Moon: ["moon", "चंद्र", "चन्द्र"], Mars: ["mars", "मंगल"],
+              Mercury: ["mercury", "बुध"], Jupiter: ["jupiter", "गुरु", "बृहस्पति"],
+              Venus: ["venus", "शुक्र"], Saturn: ["saturn", "शनि"], Rahu: ["rahu", "राहु"], Ketu: ["ketu", "केतु"]
+            };
+            const normalizedPlanet = (name: string) => Object.keys(planetAliases).find(key => planetAliases[key].some(alias => name.toLowerCase().includes(alias))) ?? null;
+            const verifiedFor = (name: string) => {
+              const key = normalizedPlanet(name);
+              return key ? planetFacts.find(p => normalizedPlanet(String(p.planet)) === key) ?? null : null;
+            };
+            finalAnswer = finalAnswer.split("\n").filter(line => {
+              const hasCombustClaim = /अस्त|combust|combustion/i.test(line);
+              const hasDignityClaim = /उच्च|नीच|exalted|debilitated/i.test(line);
+              if (!hasCombustClaim && !hasDignityClaim) return true;
+              const mentioned = Object.entries(planetAliases).filter(([, aliases]) => aliases.some(alias => line.toLowerCase().includes(alias)));
+              if (!mentioned.length) return false;
+              return mentioned.every(([key]) => {
+                const fact = verifiedFor(key);
+                if (hasCombustClaim && fact?.isCombust == null) return false;
+                if (hasDignityClaim && (fact?.dignity == null || String(fact.dignity).trim() === "")) return false;
+                return true;
+              });
+            }).join("\n");
             const marriageQuestion = /विवाह|शादी|meri sadhi|meri shaadi|marriage/i.test(messages[messages.length - 1].content);
             const antarStart = currentAntar?.startTime;
             const antarEnd = currentAntar?.endTime;
