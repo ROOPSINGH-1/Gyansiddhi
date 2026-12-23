@@ -130,7 +130,26 @@ ${JSON.stringify(chartContext).slice(0, 16000)}\n\nसर्वर द्वा�
         const aiJson = await aiResponse.json().catch(() => ({}));
         if (aiResponse.ok) {
           const answer = (aiJson?.output_text || aiJson?.steps?.filter((step: any) => step?.type === "model_output").flatMap((step: any) => step?.content || []).filter((part: any) => part?.type === "text").map((part: any) => part.text || "").join("\\n") || "").trim();
-          if (answer) return NextResponse.json({ answer, model });
+          if (answer) {
+            let finalAnswer = answer
+              .replace(/(^|\\n)\\s*###\\s*\\(3\\)/g, "$1### (ख)")
+              .replace(/(^|\\n)\\s*\\*\\*\\(3\\)/g, "$1**(ख)")
+              .replace(/(^|\\n)\\s*\\(3\\)\\s*(?=डेटा|कुंडली|सप्तम)/g, "$1(ख) ");
+            const unsupportedCombust = !planetFacts.some(p => p.isCombust === true);
+            const unsupportedDignity = !planetFacts.some(p => p.dignity != null && String(p.dignity).trim() !== "");
+            if (unsupportedCombust) finalAnswer = finalAnswer.split("\\n").filter(line => !/अस्त|combust|combustion/i.test(line)).join("\\n");
+            if (unsupportedDignity) finalAnswer = finalAnswer.split("\\n").filter(line => !/उच्च|नीच|exalted|debilitated/i.test(line)).join("\\n");
+            const marriageQuestion = /विवाह|शादी|meri sadhi|meri shaadi|marriage/i.test(messages[messages.length - 1].content);
+            const antarStart = currentAntar?.startTime;
+            const antarEnd = currentAntar?.endTime;
+            const mahaStart = currentMaha?.startTime;
+            const mahaEnd = currentMaha?.endTime;
+            if (marriageQuestion && antarStart && antarEnd && mahaStart && mahaEnd && !/मुख्य सक्रिय अवधि|मुख्य सक्रिय दशा अवधि/.test(finalAnswer)) {
+              const fmt = (v: any) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("hi-IN", { day:"2-digit", month:"long", year:"numeric", timeZone:"Asia/Kolkata" }); };
+              finalAnswer += "\\n\\n**मुख्य सक्रिय अवधि:** " + fmt(antarStart) + " से " + fmt(antarEnd) + " (महादशा " + fmt(mahaStart) + " से " + fmt(mahaEnd) + " के भीतर)। यह दशा-आधारित पारंपरिक ज्योतिषीय संकेत है, विवाह की गारंटी या निश्चित तारीख नहीं। उपलब्ध डेटा से इससे अधिक संकीर्ण महीना/दिन बताना उचित नहीं होगा।";
+            }
+            return NextResponse.json({ answer: finalAnswer, model });
+          }
           lastStatus = 502;
           lastMessage = "AI से खाली उत्तर मिला। कृपया प्रश्न दोबारा पूछें।";
           break;
