@@ -36,6 +36,46 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "कृपया अपना प्रश्न लिखकर भेजें।" }, { status: 400 });
     }
 
+    // Server-side deterministic chart facts: derive houses and current Vimshottari periods from supplied chart data.
+    const signNames = ["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
+    const signIndex = (value: any): number => {
+      if (typeof value === "number" && value >= 1 && value <= 12) return value - 1;
+      const raw = String(value ?? "").trim().toLowerCase();
+      return signNames.findIndex(s => s.toLowerCase() === raw);
+    };
+    const signOf = (p: any) => p?.rashiName ?? p?.signName ?? p?.rashi ?? p?.sign;
+    const ascIndex = signIndex(chartContext?.ascendant?.rashiName ?? chartContext?.ascendant?.sign ?? chartContext?.ascendant?.rashi);
+    const planetMap: Record<string,string> = { Aries:"Mars", Taurus:"Venus", Gemini:"Mercury", Cancer:"Moon", Leo:"Sun", Virgo:"Mercury", Libra:"Venus", Scorpio:"Mars", Sagittarius:"Jupiter", Capricorn:"Saturn", Aquarius:"Saturn", Pisces:"Jupiter" };
+    const planetFacts = Object.entries(chartContext?.planets || {}).map(([name, p]: [string, any]) => {
+      const idx = signIndex(signOf(p));
+      return { planet:name, sign:signOf(p) ?? null, house:ascIndex >= 0 && idx >= 0 ? ((idx - ascIndex + 12) % 12) + 1 : (Number.isInteger(Number(p?.house)) ? Number(p.house) : null), degree:p?.degree ?? null, minute:p?.minute ?? null, dignity:p?.dignity ?? null, isCombust:typeof p?.isCombust === "boolean" ? p.isCombust : (typeof p?.combust === "boolean" ? p.combust : null) };
+    });
+    const ascSign = ascIndex >= 0 ? signNames[ascIndex] : null;
+    const seventhSign = ascIndex >= 0 ? signNames[(ascIndex + 6) % 12] : null;
+    const seventhLord = seventhSign ? planetMap[seventhSign] : null;
+    const seventhLordFact = planetFacts.find(p => p.planet === seventhLord) ?? null;
+    const now = new Date();
+    const inRange = (item: any) => {
+      const start = new Date(item?.startTime).getTime(), end = new Date(item?.endTime).getTime(), t = now.getTime();
+      return Number.isFinite(start) && Number.isFinite(end) && start <= t && t <= end;
+    };
+    const dashas = Array.isArray(chartContext?.vimshottariDasha) ? chartContext.vimshottariDasha : [];
+    const currentMaha = dashas.find(inRange) ?? null;
+    const currentAntar = Array.isArray(currentMaha?.antars) ? currentMaha.antars.find(inRange) ?? null : null;
+    const verifiedChartFacts = {
+      checkedAt: now.toISOString(),
+      ascendant: ascSign,
+      seventhHouseSign: seventhSign,
+      seventhHouseLord: seventhLord,
+      seventhHouseLordPosition: seventhLordFact,
+      planets: planetFacts,
+      currentMahadasha: currentMaha ? { planet:currentMaha.planet, startTime:currentMaha.startTime, endTime:currentMaha.endTime } : null,
+      currentAntardasha: currentAntar ? { planet:currentAntar.planet, startTime:currentAntar.startTime, endTime:currentAntar.endTime } : null,
+      dashaCoverage: dashas.length ? { start:dashas[0]?.startTime ?? null, end:dashas[dashas.length-1]?.endTime ?? null } : null,
+      d9Available: !!chartContext?.vargas?.d9,
+      d9: chartContext?.vargas?.d9 ?? null
+    };
+
     const systemInstruction = `आप ज्ञानसिद्धि के हिंदी वैदिक ज्योतिष सहायक हैं। केवल दिए गए कुंडली डेटा के आधार पर सावधानीपूर्वक विश्लेषण करें।
 नियम:
 1) उत्तर सामान्यतः सरल, शुद्ध और स्पष्ट हिंदी में दें; उपयोगकर्ता अंग्रेज़ी में पूछे तो उसी भाषा में उत्तर दें।
@@ -46,7 +86,7 @@ export async function POST(req: Request) {
 6) ज्योतिष को पारंपरिक/आस्थागत व्याख्या के रूप में प्रस्तुत करें, वैज्ञानिक रूप से सिद्ध निश्चित भविष्यवाणी के रूप में नहीं।
 7) प्रश्न अस्पष्ट हो तो एक संक्षिप्त स्पष्टीकरण पूछें। जवाब पर्याप्त विस्तार से दें, लेकिन अनावश्यक दोहराव न करें।
 कुंडली संदर्भ (नाम और जन्म पहचान विवरण जानबूझकर हटाए गए):
-${JSON.stringify(chartContext).slice(0, 16000)}`;
+${JSON.stringify(chartContext).slice(0, 16000)}\n\nसर्वर द्वारा निकाले गए सत्यापित तथ्य (इनसे विरोध हो तो इन्हें प्राथमिकता दें):\n${JSON.stringify(verifiedChartFacts).slice(0, 9000)}`;
 
     const contents = messages.map((m: any) => ({
       role: m.role === "assistant" ? "model" : "user",
