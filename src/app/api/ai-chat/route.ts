@@ -82,7 +82,7 @@ export async function POST(req: Request) {
 9) ज्योतिष को पारंपरिक/आस्थागत व्याख्या के रूप में प्रस्तुत करें, वैज्ञानिक रूप से सिद्ध निश्चित भविष्यवाणी के रूप में नहीं।
 10) प्रश्न अस्पष्ट हो तो एक संक्षिप्त स्पष्टीकरण पूछें। पर्याप्त विस्तार दें, लेकिन तथ्य न गढ़ें।
 कुंडली संदर्भ (नाम और जन्म पहचान विवरण जानबूझकर हटाए गए):
-${JSON.stringify(chartContext).slice(0, 12000)}\n\nसर्वर द्वारा निकाले गए सत्यापित तथ्य (राशि से Whole Sign भाव की गणना):\n${verifiedChartFactsBlock}`;
+${JSON.stringify(chartContext).slice(0, 12000)}\n\nसर्वर द्वारा निकाले गए सत्यापित तथ्य (राशि से Whole Sign भाव की गणना):\n${verifiedFactsPriority}\\n${verifiedChartFactsBlock}`;
 
     const contents = messages.map((m: any) => ({
       role: m.role === "assistant" ? "model" : "user",
